@@ -1,6 +1,5 @@
 
-
-# 🔄 IG Username Swapper Bot
+# IG Username Swapper Bot
 
 > **High-performance, async Telegram bot for automated Instagram username swapping via cookie session management.**
 
@@ -14,11 +13,11 @@
 
 </div>
 
-## 📖 Overview
+#  Overview
 
 This tool automates the complex process of swapping Instagram usernames by leveraging concurrent HTTP requests, proxy rotation, and session cookie manipulation. It operates entirely through a Telegram interface, allowing users to manage multiple sessions and execute high-speed "grab" attempts.
 
-### ⚡ Key Features
+# Key Features
 *   **Async Architecture:** Built with `asyncio` and `aiohttp` for non-blocking, high-concurrency performance.
 *   **Smart Proxy Rotation:** Automatically rotates proxies per request to bypass rate limits.
 *   **Multi-Session Support:** Accepts multiple main account cookies to unlock parallel grabbing paths.
@@ -27,7 +26,7 @@ This tool automates the complex process of swapping Instagram usernames by lever
 
 ---
 
-## 🏗️ Workflow Architecture
+#  Workflow Architecture
 
 The bot follows a precise sequence to maximize the probability of securing a target username.
 
@@ -52,8 +51,9 @@ graph TD
     L --> N[Swap Failed ❌]
 
 
+---
 
-## 🛠️ Tech Stack
+#  Tech Stack
 
 <div align="center">
 
@@ -70,7 +70,7 @@ graph TD
 
 ---
 
-## 🚀 Quick Start
+# Quick Start
 
 ### Prerequisites
 *   Python 3.10+
@@ -106,7 +106,7 @@ docker compose logs -f
 
 ---
 
-## 🍪 Getting Session Cookies
+# Getting Session Cookies
 
 To operate the bot, you need valid session cookies from Instagram.
 
@@ -128,7 +128,7 @@ To operate the bot, you need valid session cookies from Instagram.
 
 ---
 
-## 🎮 Usage Guide
+# Usage Guide
 
 1.  Start the bot on Telegram (`/start`).
 2.  Tap **Main Session** → Paste your cookie string(s).
@@ -140,7 +140,7 @@ To operate the bot, you need valid session cookies from Instagram.
 
 ---
 
-## 📊 Swap Probability & Performance
+# Swap Probability & Performance
 
 Success is a race against Instagram's rate limiting. While no method guarantees 100% success, optimized configurations yield the following realistic outcomes:
 
@@ -150,7 +150,7 @@ Success is a race against Instagram's rate limiting. While no method guarantees 
 | **Free Proxies** (Auto-fetched) | 25–40% |
 | **Paid Residential/Mobile Proxies** | 70–90% |
 
-### Optimization Strategies
+# Optimization Strategies
 *   **Pre-warming:** Establishes connections before the release.
 *   **Parallel Release:** Attempts to free the username from multiple angles.
 *   **Immediate Grab Bursts:** High-frequency requests immediately after release.
@@ -158,7 +158,7 @@ Success is a race against Instagram's rate limiting. While no method guarantees 
 
 ---
 
-## 📈 Scaling
+# Scaling
 
 For high-volume operations or multiple replicas:
 
@@ -175,11 +175,10 @@ environment:
 
 ---
 
-## ⚖️ Legal Disclaimer
+# Legal Disclaimer
 
 > **Important:** This bot automates actions against Instagram's platform.
 >
 > *   You are solely responsible for complying with **Instagram's Terms of Use** and any applicable local laws.
 > *   Use this tool **only on accounts you own**.
 > *   The developers assume no liability for account bans, suspensions, or legal consequences resulting from the use of this software.
-
