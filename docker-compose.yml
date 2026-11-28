@@ -1,1 +1,15 @@
 
+version: "3.9"
+services:
+  bot:
+    build: .
+    container_name: ig-swapper
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - ./bot_state:/tmp/bot_state
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
