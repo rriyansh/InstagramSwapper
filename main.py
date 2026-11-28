@@ -30,8 +30,7 @@ from telegram.ext import (
 )
 
 
-
-BOT_TOKEN = os.getenv("BOT_TOKEN", "8389975168:AAGF4mLfsGwaSoUjqydOTtdmtBPcgdl-s80")
+BOT_TOKEN = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 STATE_DIR = Path(os.getenv("STATE_DIR", "/tmp/bot_state"))
 MAX_CONCURRENT_LOGINS = int(os.getenv("MAX_CONCURRENT_LOGINS", "20"))
@@ -64,6 +63,9 @@ STATE_FILE = STATE_DIR / "state.json"
 _redis_client = None  # type: ignore[var-annotated]
 
 
+# ===================================================================== #
+# 2. LOGGING
+# ===================================================================== #
 
 class _JsonFmt(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
@@ -95,6 +97,10 @@ def mask(s: Optional[str], n: int = 6) -> str:
         return "<none>"
     return s[:n] + "..." if len(s) > n else s
 
+
+# ===================================================================== #
+# 3. EXCEPTIONS + USER MESSAGES
+# ===================================================================== #
 
 class BotError(Exception):
     def __init__(self, msg: str = "") -> None:
@@ -151,6 +157,10 @@ def user_msg(exc: Exception) -> str:
         return "no working proxies available right now."
     return "invalid session. please try again."
 
+
+# ===================================================================== #
+# 4. STATE MANAGER
+# ===================================================================== #
 
 class StateManager:
     def __init__(self, path: Path) -> None:
@@ -214,7 +224,9 @@ async def _init_redis() -> None:
         _redis_client = None
 
 
-
+# ===================================================================== #
+# 5. COOKIE POOL
+# ===================================================================== #
 
 class CookieEntry:
     __slots__ = ("value", "status", "last_check", "fail_count", "in_use")
@@ -283,6 +295,10 @@ class CookiePool:
             "dead": sum(1 for c in self._cookies if c.status == "dead"),
         }
 
+
+# ===================================================================== #
+# 6. PROXY POOL
+# ===================================================================== #
 
 class ProxyPool:
     def __init__(self) -> None:
@@ -382,6 +398,9 @@ class ProxyPool:
         return sum(1 for p in self._proxies if self._blacklist.get(p, 0) < now)
 
 
+# ===================================================================== #
+# 7. RATE LIMITER
+# ===================================================================== #
 
 class TokenBucket:
     def __init__(self, rate: int, per: float) -> None:
@@ -403,6 +422,9 @@ class TokenBucket:
             return False
 
 
+# ===================================================================== #
+# 8. IG CLIENT
+# ===================================================================== #
 
 def make_headers(cookie_str: str) -> Dict[str, str]:
     cookies: Dict[str, str] = {}
@@ -459,7 +481,9 @@ class IGClient:
         self._login_sem = login_sem
         self._proxies = proxy_pool
 
- 
+    # ---------------------------------------------------------------- #
+    # login with retry + classification
+    # ---------------------------------------------------------------- #
     async def login(self, cookie_str: str) -> Tuple[str, Optional[str]]:
         async with self._login_sem:
             last: Optional[BaseException] = None
@@ -530,6 +554,9 @@ class IGClient:
                 await self._proxies.report_fail(proxy)
             raise
 
+    # ---------------------------------------------------------------- #
+    # lightweight health ping
+    # ---------------------------------------------------------------- #
     async def ping(self, cookie_str: str) -> bool:
         try:
             async with self._http.get(
@@ -542,6 +569,9 @@ class IGClient:
         except Exception:
             return False
 
+    # ---------------------------------------------------------------- #
+    # pre-warm - fire GETs through each proxy so TCP+TLS is warm
+    # ---------------------------------------------------------------- #
     async def prewarm(self, cookies: List[str], n: int) -> None:
         if not cookies or n <= 0:
             return
@@ -566,7 +596,9 @@ class IGClient:
         except Exception:
             return
 
- 
+    # ---------------------------------------------------------------- #
+    # one POST to /edit_profile
+    # ---------------------------------------------------------------- #
     async def _try_change_fast(
         self,
         cookie: str,
@@ -617,8 +649,9 @@ class IGClient:
         except Exception:
             return "err"
 
-
-
+    # ---------------------------------------------------------------- #
+    # parallel release - fire RELEASE_PARALLEL at once, up to RELEASE_ROUNDS
+    # ---------------------------------------------------------------- #
     async def fast_release(
         self,
         cookie: str,
@@ -670,6 +703,9 @@ class IGClient:
         except Exception:
             return idx, "err"
 
+    # ---------------------------------------------------------------- #
+    # grab burst - fire N concurrent POSTs, cancel on first success
+    # ---------------------------------------------------------------- #
     async def grab_burst(
         self,
         cookies: List[str],
@@ -813,6 +849,10 @@ class UserSessions:
         await self._state.flush()
 
 
+# ===================================================================== #
+# 10. GLOBAL RUNTIME
+# ===================================================================== #
+
 class Runtime:
     http: Optional[aiohttp.ClientSession] = None
     state: Optional[StateManager] = None
@@ -830,6 +870,9 @@ class Runtime:
 RT = Runtime()
 
 
+# ===================================================================== #
+# 11. HELPERS
+# ===================================================================== #
 
 SESSION_RE = re.compile(r"^[A-Za-z0-9_\-:.;=,\s%/]{10,4096}$")
 
@@ -876,6 +919,9 @@ async def _reply(update: Update, text: str, **kw: Any) -> None:
             log.debug("reply err: %s", e)
 
 
+# ===================================================================== #
+# 12. SWAP ENGINE
+# ===================================================================== #
 
 async def _run_swap(update: Update, uid: int, threads: int) -> None:
     if RT.users is None or RT.ig is None:
@@ -934,7 +980,9 @@ async def _run_swap(update: Update, uid: int, threads: int) -> None:
 
     await RT.ig.prewarm(main_cookies, n=PREWARM_CONNECTIONS)
 
-
+    # ------------------------------------------------------------------ #
+    # release
+    # ------------------------------------------------------------------ #
     released, rel_name = await RT.ig.fast_release(target_cookie)
     if not released:
         await safe_edit(status, f"{PREFIX}failed to release target username. try again.")
@@ -954,7 +1002,9 @@ async def _run_swap(update: Update, uid: int, threads: int) -> None:
         f"attempt: 0\nr/s: 0\nrate limit: 0"
     )
 
-
+    # ------------------------------------------------------------------ #
+    # grab loop
+    # ------------------------------------------------------------------ #
     total_attempts = 0
     total_rl = 0
     total_fails = 0
@@ -1005,6 +1055,9 @@ async def _run_swap(update: Update, uid: int, threads: int) -> None:
                 )
             await asyncio.sleep(RETRY_GAP)
 
+    # ------------------------------------------------------------------ #
+    # finish
+    # ------------------------------------------------------------------ #
     if uid not in RT.running_swaps:
         await safe_edit(status, f"{PREFIX}swap stopped by user.")
         return
@@ -1059,8 +1112,9 @@ async def _swap_task(update: Update, uid: int, threads: int) -> None:
         RT.running_swaps.pop(uid, None)
 
 
-
-
+# ===================================================================== #
+# 13. TELEGRAM HANDLERS
+# ===================================================================== #
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
@@ -1349,4 +1403,190 @@ async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def _cookie_health_loop() -> None:
     while True:
-       
+        try:
+            await asyncio.sleep(COOKIE_HEALTH_INTERVAL)
+            if RT.cookies and RT.ig:
+                await RT.cookies.health_check(RT.ig)
+                log.info("cookie health: %s", RT.cookies.snapshot())
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("cookie health loop err: %s", e)
+
+
+async def _proxy_health_loop() -> None:
+    last_reload = 0.0
+    while True:
+        try:
+            await asyncio.sleep(PROXY_HEALTH_INTERVAL)
+            now = time.time()
+            if now - last_reload > PROXY_RELOAD_INTERVAL and RT.proxies:
+                await RT.proxies.fetch_free()
+                last_reload = now
+            if RT.proxies:
+                log.info(
+                    "proxy pool: %d total, %d available",
+                    RT.proxies.count(),
+                    RT.proxies.available_count(),
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("proxy health loop err: %s", e)
+
+
+async def _state_flush_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(30)
+            if RT.users:
+                await RT.users.persist()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("state flush loop err: %s", e)
+
+
+# ===================================================================== #
+# 15. LIFECYCLE
+# ===================================================================== #
+
+async def _post_init(app: Application) -> None:
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        log.warning("cannot create STATE_DIR, will use memory-only: %s", e)
+
+    await _init_redis()
+
+    RT.state = StateManager(STATE_FILE)
+    RT.users = UserSessions(RT.state)
+    RT.proxies = ProxyPool()
+    await RT.proxies.load_from_env()
+    await RT.proxies.fetch_free()
+    RT.cookies = CookiePool()
+    await RT.cookies.load()
+
+    connector = aiohttp.TCPConnector(
+        limit=HTTP_POOL_SIZE,
+        ttl_dns_cache=300,
+        force_close=False,
+        enable_cleanup_closed=True,
+    )
+    timeout = aiohttp.ClientTimeout(
+        total=HTTP_CONNECT_TIMEOUT + HTTP_READ_TIMEOUT,
+        connect=HTTP_CONNECT_TIMEOUT,
+        sock_read=HTTP_READ_TIMEOUT,
+    )
+    RT.http = aiohttp.ClientSession(connector=connector, timeout=timeout)
+    RT.login_sem = asyncio.Semaphore(MAX_CONCURRENT_LOGINS)
+    RT.swap_sem = asyncio.Semaphore(MAX_CONCURRENT_SWAPS)
+    RT.limiter = TokenBucket(USER_RATE_LIMIT, USER_RATE_WINDOW)
+    RT.ig = IGClient(RT.http, RT.login_sem, RT.proxies)
+
+    RT.bg_tasks = [
+        asyncio.create_task(_cookie_health_loop(), name="cookie_health"),
+        asyncio.create_task(_proxy_health_loop(), name="proxy_health"),
+        asyncio.create_task(_state_flush_loop(), name="state_flush"),
+    ]
+    log.info(
+        "runtime ready: cookies=%d proxies=%d",
+        RT.cookies.count(),
+        RT.proxies.count(),
+    )
+
+
+async def _post_shutdown(app: Application) -> None:
+    for t in RT.bg_tasks:
+        t.cancel()
+    for t in RT.bg_tasks:
+        try:
+            await t
+        except (asyncio.CancelledError, Exception):
+            continue
+    RT.bg_tasks.clear()
+
+    for uid, t in list(RT.running_swaps.items()):
+        t.cancel()
+    RT.running_swaps.clear()
+
+    if RT.users is not None:
+        try:
+            await RT.users.persist()
+        except Exception as e:
+            log.warning("final persist failed: %s", e)
+
+    if RT.http is not None:
+        try:
+            await RT.http.close()
+        except Exception as e:
+            log.warning("http close failed: %s", e)
+
+    if _redis_client is not None:
+        try:
+            await _redis_client.close()
+        except Exception as e:
+            log.warning("redis close failed: %s", e)
+
+
+# ===================================================================== #
+# 16. ENTRY POINT
+# ===================================================================== #
+
+async def _async_main() -> None:
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("help", cmd_help))
+    app.add_handler(CommandHandler("login", cmd_login))
+    app.add_handler(CommandHandler("status", cmd_status))
+    app.add_handler(CommandHandler("swap", cmd_swap))
+    app.add_handler(CommandHandler("cookies", cmd_cookies))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+    app.add_error_handler(_error_handler)
+
+    await app.initialize()
+    await _post_init(app)
+    await app.start()
+    assert app.updater is not None
+    await app.updater.start_polling(drop_pending_updates=True)
+
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except (NotImplementedError, RuntimeError) as e:
+            log.debug("signal handler unavailable for %s: %s", sig, e)
+
+    log.info("bot running")
+    try:
+        await stop_event.wait()
+    finally:
+        log.info("shutting down")
+        try:
+            await app.updater.stop()
+        except Exception as e:
+            log.warning("updater stop failed: %s", e)
+        try:
+            await app.stop()
+        except Exception as e:
+            log.warning("app stop failed: %s", e)
+        try:
+            await _post_shutdown(app)
+        except Exception as e:
+            log.warning("post shutdown failed: %s", e)
+        try:
+            await app.shutdown()
+        except Exception as e:
+            log.warning("app shutdown failed: %s", e)
+
+
+def main() -> None:
+    try:
+        asyncio.run(_async_main())
+    except KeyboardInterrupt:
+        log.info("keyboard interrupt")
+
+
+if __name__ == "__main__":
+    main()
